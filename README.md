@@ -105,8 +105,10 @@ poll → analyze → decide → respond → refund → escalate.
 
 ## Safety Guarantees
 
-AI never executes refunds directly
-Refunds require explicit rule approval
-Duplicate refund execution is prevented
+- AI never executes refunds directly
+- Refunds require explicit rule approval
+- Duplicate refund execution is prevented
 - Physical product refunds require verified return
 - Aggressive or legally risky tickets are escalated automatically
+
+
