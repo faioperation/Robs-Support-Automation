@@ -82,15 +82,44 @@ class TicketProcessor:
         
         result = {
             "ticketId": ticket_id,
+            "receipt_id": ticket.get("receipt_id"), # Passthrough for DecisionRouter
             "intent": intent,
             "action": final_action,
             "refund_decision": refund_decision_data["decision"],
             "refund_reason": refund_decision_data["reason"],
-            "proposed_response": ai_response
+            "proposed_response": ai_response,
+            "metadata": ticket.get("metadata", {}) # Pass through source/payload for execution guards
         }
 
         logger.success(f"Successfully processed ticket {ticket_id}. Action: {final_action}")
         return result
+
+    async def process_ins_event(self, normalized_event: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Converts a normalized INS event into a pseudo-ticket and processes it.
+        """
+        receipt_id = normalized_event.get("receipt_id", "UNKNOWN")
+        event_type = normalized_event.get("event_type", "UNKNOWN")
+        raw_payload = normalized_event.get("raw_payload", {})
+
+        logger.info(f"--- Processing INS Event: {event_type} for Receipt: {receipt_id} ---")
+
+        # Create Pseudo-Ticket
+        # We derive a body/text because TicketProcessor expects 'text' for AI analysis
+        pseudo_ticket = {
+            "ticketId": f"INS-{receipt_id}",
+            "text": f"INS Event: {event_type}. Transaction Type: {raw_payload.get('transactionType')}. Details: {raw_payload.get('itemTitle', 'No Title')}",
+            "receipt_id": receipt_id,
+            "event_type": event_type,
+            "data_consistency": True, # INS events are generally trustworthy
+            "metadata": {
+                "source": "CLICKBANK_INS",
+                "raw_payload": raw_payload
+            }
+        }
+
+        # Reuse existing process_ticket logic
+        return await self.process_ticket(pseudo_ticket)
 
 # Example Usage (Mocked)
 # async def example():

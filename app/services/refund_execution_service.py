@@ -15,7 +15,7 @@ class RefundExecutionService:
 
     async def execute_refund_workflow(self, processor_output: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Executes a refund based on the processor output.
+        [LEGACY] Executes a refund based on the processor output for polled tickets.
         Only executes if the decision is ALLOW_REFUND.
         """
         receipt_id = processor_output.get("receipt_id") or processor_output.get("ticketId")
@@ -48,6 +48,55 @@ class RefundExecutionService:
 
         except Exception as e:
             logger.error(f"Failed to execute refund for {receipt_id}: {str(e)}")
+            return {"status": "FAILED", "error": str(e)}
+
+    async def execute_refund_if_allowed(self, processor_output: Dict[str, Any], router_decision: str) -> Dict[str, Any]:
+        """
+        [STEP 3B] Guarded refund execution logic.
+        Strictly follows safety, idempotency, and deterministic rules.
+        """
+        receipt_id = processor_output.get("receipt_id") or processor_output.get("ticketId")
+        metadata = processor_output.get("metadata", {})
+        source = metadata.get("source")
+        raw_payload = metadata.get("raw_payload", {})
+        transaction_type = raw_payload.get("transactionType")
+
+        logger.info(f"[REFUND EXECUTION] Evaluation started for receipt={receipt_id}, decision={router_decision}")
+
+        # 1. Decision Check
+        if router_decision != "QUEUE_REFUND":
+            logger.info(f"[REFUND EXECUTION] Skipped (decision={router_decision})")
+            return {"status": "SKIPPED", "reason": f"Router decision was {router_decision}"}
+
+        # 2. Source & Type Check (Guardrails)
+        if source != "CLICKBANK_INS":
+            logger.warning(f"[REFUND EXECUTION] Skipped (source={source} is not CLICKBANK_INS)")
+            return {"status": "SKIPPED", "reason": "Not from INS source"}
+
+        if transaction_type != "REFUND_REQUESTED":
+            logger.warning(f"[REFUND EXECUTION] Skipped (transactionType={transaction_type} is not REFUND_REQUESTED)")
+            return {"status": "SKIPPED", "reason": "Not a REFUND_REQUESTED event"}
+
+        # 3. Idempotency Check
+        if receipt_id in self._executed_receipts:
+            logger.warning(f"[REFUND EXECUTION] Skipped (duplicate receipt: {receipt_id})")
+            return {"status": "SKIPPED", "reason": "Duplicate execution prevented"}
+
+        # 4. Final Execution (Mocked)
+        try:
+            logger.info(f"[REFUND EXECUTION] Approved refund for receipt={receipt_id}")
+            
+            # Record execution immediately to prevent race conditions during async calls
+            self._executed_receipts.add(receipt_id)
+            
+            # Calling the mocked client
+            result = await self.clickbank_client.execute_refund(receipt_id)
+            
+            logger.success(f"[REFUND EXECUTION] MOCK refund executed for receipt={receipt_id}")
+            return {"status": "SUCCESS", "details": result}
+
+        except Exception as e:
+            logger.error(f"[REFUND EXECUTION] Failed for {receipt_id}: {str(e)}")
             return {"status": "FAILED", "error": str(e)}
 
     async def execute_partial_refund(self, receipt_id: str, amount: float) -> Dict[str, Any]:
