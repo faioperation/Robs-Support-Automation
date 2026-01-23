@@ -1,66 +1,54 @@
 # ClickBank Support Automation
 
-AI-powered, rule-based automation system for handling ClickBank customer support and refund workflows safely at scale.
+AI-powered, rule-based automation system for handling ClickBank refund workflows safely using Instant Notification Service (INS).
 
 ---
 
 ## Overview
 
-This project implements a **production-ready automation pipeline** for ClickBank support tickets using a balanced architecture where:
+This project implements a **production-grade automation pipeline** for ClickBank refund processing. It leverages a multi-layer decision engine that combines AI intent analysis with deterministic rules to ensure financial operations are handled with maximum precision and zero unintended side-effects.
 
-- AI assists with understanding and communication
-- Deterministic rules control refunds and escalation
-- ClickBank remains the source of truth
-- Human intervention is required only when necessary
-
-The goal is to maximize automation while eliminating the risks of fully autonomous AI in financial operations.
+The system is designed to consume real-time webhook events via ClickBank's INS, reducing manual overhead while maintaining strict control over refund execution.
 
 ---
 
-## Core Features
+## INS-Based System Flow
 
-- Automated polling of ClickBank support tickets
-- AI-based intent detection (Refund / Support / Unknown)
-- Professional “save-the-sale” response generation
-- Deterministic refund eligibility evaluation
-- Safe execution of partial and full refunds
-- Automatic escalation for high-risk tickets
-- Chatwoot integration for centralized inbox management
-- End-to-end worker loop for continuous automation
+- INS Webhook  
+- Normalize Event  
+- AI Intent Analysis  
+- Rule Engine Evaluation  
+- Decision Router  
+- Guarded Refund Execution (mocked)
 
 ---
 
-## Architecture Principles
+## Safety Guarantees
 
-- Clean Architecture with strict separation of concerns
-- AI does not make irreversible decisions
-- Refunds are executed only through rule-based approval
-- Physical return confirmation is mandatory when required
-- Full observability through structured logging
+- **Guarded & Deterministic**: Refund execution is guarded and follows deterministic business logic.
+- **Idempotent**: Integrated safety checks ensure the same receipt/transaction can never be processed or refunded twice.
+- **Mocked by Default**: Refund execution is MOCKED by default; no real ClickBank financial calls are made without explicit enablement.
+- **Zero Side-Effects**: No external side-effects occur without explicit configuration and rule-based approval.
 
 ---
 
-## High-Level Workflow
+## Out of Scope (Intentional)
 
-1. Poll open tickets from ClickBank
-2. Analyze customer intent using AI
-3. Evaluate refund eligibility using deterministic rules
-4. Generate customer-facing or internal responses
-5. Send messages or notes via Chatwoot
-6. Execute refunds safely through ClickBank API
-7. Escalate to human agents when needed
+The following features are intentionally out of scope as part of a deliberate design strategy:
+
+- **Ticket Polling**: Not supported by ClickBank; the system relies exclusively on INS for data accuracy.
+- **Chatwoot / UI Automation**: The system is designed as a headless backend service; direct UI interaction is not part of this automation layer.
+- **Real Refund Execution**: Real API calls are disabled by default as a safety measure.
 
 ---
 
 ## Tech Stack
 
-- Backend: FastAPI (Python 3.11)
-- AI: OpenAI API
-- Ticket Source: ClickBank API
-- Inbox: Chatwoot API
-- HTTP Client: httpx (async)
-- Configuration: pydantic-settings
-- Logging: loguru
+- **Backend**: FastAPI (Python 3.11+)
+- **AI**: OpenAI API
+- **Monitoring**: Loguru (Structured Logging)
+- **Schema**: Pydantic v2
+- **Persistence**: In-memory idempotency cache (Session-based)
 
 ---
 
@@ -69,46 +57,41 @@ The goal is to maximize automation while eliminating the risks of fully autonomo
 ```text
 clickbank-support-automation/
 ├── app/
-│   ├── ai/                 # AI intent analysis and responses
-│   ├── rules/              # Refund and escalation rules
-│   ├── services/           # Business logic and orchestration
-│   ├── integrations/       # ClickBank and Chatwoot clients
-│   ├── core/               # Configuration and logging
-│   └── worker.py           # Main automation loop
-├── scripts/                # Manual utilities
+│   ├── ai/                 # Intent analysis and response logic
+│   ├── rules/              # Deterministic refund/escalation rules
+│   ├── services/           # Orchestration layer (DecisionRouter, RefundExecution)
+│   ├── integrations/       # ClickBank API client
+│   ├── core/               # Configuration and event infrastructure
+│   └── worker.py           # Main background automation loop
 ├── requirements.txt
 ├── .env.example
 └── README.md
+```
 
 ---
 
 ## Setup
 
 ```bash
+# Initialize environment
 python -m venv venv
 source venv/bin/activate   # Windows: venv\Scripts\activate
-pip install -r requirements.txt
 
-Create a .env file from .env.example and configure the required API keys.
+# Install dependencies
+pip install -r requirements.txt
+```
+
+1. Create a `.env` file from `.env.example`.
+2. Configure `OPENAI_API_KEY` and `CLICKBANK_API_KEY`.
 
 ---
 
 ## Running the Automation
 
+To start the background worker loop:
+
 ```bash
 python -m app.worker
+```
 
-This starts the full automation lifecycle:
-poll → analyze → decide → respond → refund → escalate.
-
----
-
-## Safety Guarantees
-
-- AI never executes refunds directly
-- Refunds require explicit rule approval
-- Duplicate refund execution is prevented
-- Physical product refunds require verified return
-- Aggressive or legally risky tickets are escalated automatically
-
-
+This starts the continuous monitoring loop for events received via the INS webhook endpoint.
