@@ -1,217 +1,129 @@
-# # from typing import Dict, Any
-# # from loguru import logger
-# # from app.integrations.chatwoot.client import ChatwootClient
-
-# # class ChatwootActionService:
-# #     """
-# #     Service responsible for executing actions in Chatwoot based on processor output.
-# #     """
-# #     def __init__(self, chatwoot_client: ChatwootClient):
-# #         self.chatwoot_client = chatwoot_client
-
-# #     async def execute_action(self, processor_output: Dict[str, Any]) -> None:
-# #         """
-# #         Executes the recommended action from the TicketProcessor in Chatwoot.
-# #         """
-# #         ticket_id = processor_output.get("ticketId", "UNKNOWN")
-# #         action = processor_output.get("action", "WAIT")
-# #         # In a real system, ticket_id might map to a chatwoot conversation_id
-# #         # For this prototype, we'll assume the processor output contains the conversation_id
-# #         conversation_id = processor_output.get("conversation_id", ticket_id)
-
-# #         logger.info(f"Executing Chatwoot action: {action} for ticket {ticket_id}")
-
-# #         if action in ["RESPOND", "REFUND_PENDING_APPROVAL"]:
-# #             response_text = processor_output.get("proposed_response", "")
-# #             if response_text:
-# #                 await self.chatwoot_client.send_message(conversation_id, response_text)
-# #                 logger.success(f"Response sent to Chatwoot for ticket {ticket_id}")
-# #             else:
-# #                 logger.warning(f"Action {action} requested but no proposed response found for {ticket_id}")
-
-# #         elif action == "ESCALATE":
-# #             reasons = ", ".join(processor_output.get("reasons", []))
-# #             note_content = f"ACTION REQUIRED: Ticket escalated for human review. Reasons: {reasons}"
-# #             await self.chatwoot_client.add_internal_note(conversation_id, note_content)
-# #             logger.warning(f"Escalation note added to Chatwoot for ticket {ticket_id}")
-
-# #         elif action == "WAIT":
-# #             logger.info(f"Action is WAIT for ticket {ticket_id}. No action taken in Chatwoot.")
-
-# #         else:
-# #             logger.error(f"Unknown action {action} for ticket {ticket_id}")
-
-# # # Example Usage (Mocked)
-# # # async def example():
-# # #     client = ChatwootClient()
-# # #     service = ChatwootActionService(chatwoot_client=client)
-# # #     mock_output = {
-# # #         "ticketId": "TK-101",
-# # #         "conversation_id": "123",
-# # #         "action": "RESPOND",
-# # #         "proposed_response": "Hello, how can I help you today?"
-# # #     }
-# # #     await service.execute_action(mock_output)
-
-
-
-
-# from typing import Dict, Any
-# from loguru import logger
-# from app.integrations.chatwoot.client import ChatwootClient
-
-
-# class ChatwootActionService:
-#     """
-#     Service responsible for executing actions in Chatwoot based on processor output.
-
-#     NOTE:
-#     In the current phase, Chatwoot message sending is intentionally DISABLED.
-#     This avoids 404 errors caused by missing conversation mappings and allows
-#     safe backend validation (AI + rules + refund logic).
-#     """
-
-#     def __init__(self, chatwoot_client: ChatwootClient):
-#         self.chatwoot_client = chatwoot_client
-
-#     async def execute_action(self, processor_output: Dict[str, Any]) -> None:
-#         """
-#         TEMPORARILY DISABLED IMPLEMENTATION
-
-#         - No messages will be sent to Chatwoot
-#         - No internal notes will be created
-#         - Worker will continue running safely
-#         """
-
-#         ticket_id = processor_output.get("ticketId", "UNKNOWN")
-#         action = processor_output.get("action", "WAIT")
-
-#         logger.info(
-#             f"[CHATWOOT DISABLED] Action='{action}' for ticket='{ticket_id}'. "
-#             "Chatwoot execution skipped in current phase."
-#         )
-
-#         # ---- DISABLED CODE (INTENTIONAL) ----
-#         # The following logic is preserved for future enablement
-#         # once conversation creation and ID mapping are implemented.
-
-#         """
-#         conversation_id = processor_output.get("conversation_id", ticket_id)
-
-#         if action in ["RESPOND", "REFUND_PENDING_APPROVAL"]:
-#             response_text = processor_output.get("proposed_response", "")
-#             if response_text:
-#                 await self.chatwoot_client.send_message(conversation_id, response_text)
-#                 logger.success(f"Response sent to Chatwoot for ticket {ticket_id}")
-#             else:
-#                 logger.warning(
-#                     f"Action {action} requested but no proposed response found for {ticket_id}"
-#                 )
-
-#         elif action == "ESCALATE":
-#             reasons = ", ".join(processor_output.get("reasons", []))
-#             note_content = (
-#                 f"ACTION REQUIRED: Ticket escalated for human review. "
-#                 f"Reasons: {reasons}"
-#             )
-#             await self.chatwoot_client.add_internal_note(conversation_id, note_content)
-#             logger.warning(f"Escalation note added to Chatwoot for ticket {ticket_id}")
-
-#         elif action == "WAIT":
-#             logger.info(
-#                 f"Action is WAIT for ticket {ticket_id}. No action taken in Chatwoot."
-#             )
-
-#         else:
-#             logger.error(f"Unknown action {action} for ticket {ticket_id}")
-#         """
-
-#         return
-
-
-
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 from loguru import logger
-
-# NOTE:
-# ChatwootClient is intentionally NOT imported in this phase
-# to avoid unnecessary dependency initialization.
-# It will be reintroduced in Phase 2 (UI automation).
-# from app.integrations.chatwoot.client import ChatwootClient
-
+from app.integrations.chatwoot.client import ChatwootClient
+from app.core.config import settings
 
 class ChatwootActionService:
     """
-    Chatwoot Action Service (PHASED IMPLEMENTATION)
-
-    CURRENT PHASE:
-    - Chatwoot execution is intentionally DISABLED
-    - This service acts as a NO-OP (no operation)
-
-    REASON:
-    - Conversation auto-creation is not implemented yet
-    - Prevents 404 errors and unintended customer messages
-    - Allows safe validation of AI, rules, INS, and refund logic
-
-    FUTURE PHASE:
-    - ChatwootClient will be re-enabled
-    - Conversation mapping will be added
+    Service responsible for executing actions in Chatwoot based on processor and router output.
+    Phase 2B: Controlled public replies for safe SUPPORT/INFO intents.
     """
 
-    def __init__(self, chatwoot_client: Optional[Any] = None):
-        # Dependency intentionally optional
+    def __init__(self, chatwoot_client: ChatwootClient):
         self.chatwoot_client = chatwoot_client
+        self.safe_intents = ["SUPPORT", "SAVE_THE_SALE", "INFO_REQUEST"]
+
+    async def send_public_reply_if_safe(
+        self, 
+        processor_output: Dict[str, Any], 
+        router_decision: str,
+        conversation_id: int
+    ) -> Dict[str, Any]:
+        """
+        [PHASE 2B] Sends a public message to Chatwoot ONLY if criteria are met.
+        Strictly prevents auto-replies for refund or escalation cases.
+        """
+        ticket_id = processor_output.get("ticketId", "UNKNOWN")
+        intent = processor_output.get("intent", "UNKNOWN")
+        action = processor_output.get("action", "WAIT")
+        response_text = processor_output.get("proposed_response")
+
+        if not settings.CHATWOOT_ENABLED:
+            logger.info(f"[PHASE 2B] Chatwoot disabled by flag (ticket={ticket_id})")
+            return {"status": "SKIPPED", "reason": "Chatwoot disabled"}
+
+        # 1. Decision Guard: Only LOG_ONLY events get public replies
+        if router_decision != "LOG_ONLY":
+            logger.warning(f"[PHASE 2B] Public reply skipped (reason={router_decision}) for ticket={ticket_id}")
+            return {"status": "SKIPPED", "reason": f"Router decision was {router_decision}"}
+
+        # 2. Escalation Guard: Never reply if escalation is flagged
+        if action == "ESCALATE":
+            logger.warning(f"[PHASE 2B] Public reply skipped (reason=ESCALATION) for ticket={ticket_id}")
+            return {"status": "SKIPPED", "reason": "Escalation flagged"}
+
+        # 3. Intent Guard: Only safe intents allowed
+        if intent not in self.safe_intents:
+            logger.info(f"[PHASE 2B] Public reply skipped (intent={intent} is not in safe list) for ticket={ticket_id}")
+            return {"status": "SKIPPED", "reason": f"Intent {intent} not safe for auto-reply"}
+
+        # 4. Content Check
+        if not response_text:
+            logger.warning(f"[PHASE 2B] Public reply skipped (no proposed response) for ticket={ticket_id}")
+            return {"status": "SKIPPED", "reason": "Missing response text"}
+
+        # 5. Execution (Public Message)
+        try:
+            logger.info(f"[PHASE 2B] Public reply allowed for ticket={ticket_id}, intent={intent}")
+            
+            await self.chatwoot_client.send_message(str(conversation_id), response_text)
+            
+            logger.success(f"[CHATWOOT PUBLIC MESSAGE SENT] ticket={ticket_id}, conv={conversation_id}")
+            return {"status": "SUCCESS", "conversation_id": conversation_id}
+
+        except Exception as e:
+            logger.error(f"[PHASE 2B] Failed to send public reply for {ticket_id}: {str(e)}")
+            return {"status": "FAILED", "error": str(e)}
+
+    async def post_trust_ux_notes(
+        self, 
+        processor_output: Dict[str, Any], 
+        router_decision: str, 
+        conversation_id: int,
+        public_reply_sent: bool = False
+    ) -> None:
+        """
+        [PHASE 2C] Posts scenario-specific internal notes and tags for internal clarity.
+        NO customer-facing impact.
+        """
+        if not settings.CHATWOOT_ENABLED:
+            return
+
+        receipt_id = processor_output.get("receipt_id") or processor_output.get("ticketId", "UNKNOWN")
+        metadata = processor_output.get("metadata", {})
+        source = metadata.get("source", "UNKNOWN")
+        
+        try:
+            # 1. Escalation Case
+            if router_decision == "QUEUE_ESCALATION" or processor_output.get("action") == "ESCALATE":
+                reasons = processor_output.get("reasons", ["Manual review flag"])
+                note = (
+                    f"⚠️ [TRUST UX] Human review required — AI intentionally did not reply.\n"
+                    f"Receipt: {receipt_id}\n"
+                    f"Source: {source}\n"
+                    f"Reason: {', '.join(reasons)}"
+                )
+                await self.chatwoot_client.add_internal_note(str(conversation_id), note)
+                await self.chatwoot_client.add_labels(str(conversation_id), ["ai-silent"])
+                logger.info(f"Posted Trust UX escalation note for {receipt_id}")
+
+            # 2. Refund Case
+            elif router_decision == "QUEUE_REFUND":
+                reason = processor_output.get("refund_reason", "Policy match")
+                note = (
+                    f"💰 [TRUST UX] Refund processing initiated.\n"
+                    f"Receipt: {receipt_id}\n"
+                    f"Reason: {reason}\n"
+                    f"Status: Guarded/Mocked"
+                )
+                await self.chatwoot_client.add_internal_note(str(conversation_id), note)
+                await self.chatwoot_client.add_labels(str(conversation_id), ["ai-reviewed", "refund-queued"])
+                logger.info(f"Posted Trust UX refund note for {receipt_id}")
+
+            # 3. Safe Reply Case
+            elif public_reply_sent:
+                note = "✅ [TRUST UX] AI sent a safe public reply."
+                await self.chatwoot_client.add_internal_note(str(conversation_id), note)
+                await self.chatwoot_client.add_labels(str(conversation_id), ["ai-replied"])
+                logger.info(f"Posted Trust UX safe reply note for {receipt_id}")
+
+        except Exception as e:
+            logger.error(f"Failed to post Trust UX notes for {receipt_id}: {str(e)}")
 
     async def execute_action(self, processor_output: Dict[str, Any]) -> None:
         """
-        NO-OP IMPLEMENTATION (INTENTIONAL)
-
-        - Does NOT send messages
-        - Does NOT create internal notes
-        - Does NOT escalate tickets
-        - Logs the intended action for observability only
+        Legacy entry point (maintained for compatibility with older polling flows).
+        In the new INS flow, we prefer direct calls to guarded methods.
         """
-
-        ticket_id = processor_output.get("ticketId", "UNKNOWN")
-        action = processor_output.get("action", "WAIT")
-
-        logger.info(
-            f"[CHATWOOT DISABLED] Intended action='{action}' "
-            f"for ticket='{ticket_id}'. Execution skipped."
-        )
-
-        # ------------------------------------------------------------------
-        # PRESERVED LOGIC (DISABLED — DO NOT REMOVE)
-        # ------------------------------------------------------------------
-        # This block will be enabled once Chatwoot conversation creation
-        # and ticket-to-conversation mapping are implemented.
-        """
-        conversation_id = processor_output.get("conversation_id", ticket_id)
-
-        if action in ["RESPOND", "REFUND_PENDING_APPROVAL"]:
-            response_text = processor_output.get("proposed_response", "")
-            if response_text:
-                await self.chatwoot_client.send_message(
-                    conversation_id, response_text
-                )
-                logger.success(
-                    f"Response sent to Chatwoot for ticket {ticket_id}"
-                )
-
-        elif action == "ESCALATE":
-            reasons = ", ".join(processor_output.get("reasons", []))
-            note_content = (
-                f"ACTION REQUIRED: Ticket escalated for human review. "
-                f"Reasons: {reasons}"
-            )
-            await self.chatwoot_client.add_internal_note(
-                conversation_id, note_content
-            )
-            logger.warning(
-                f"Escalation note added to Chatwoot for ticket {ticket_id}"
-            )
-        """
-
-        # Explicit NO-OP return
+        logger.info("[CHATWOOT] Legacy execute_action called. Skipping in Phase 2B.")
         return None
-

@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     CHATWOOT_API_KEY: str = Field(..., env="CHATWOOT_API_KEY")
     CHATWOOT_BASE_URL: str = "https://app.chatwoot.com"
     CHATWOOT_ACCOUNT_ID: str = Field(..., env="CHATWOOT_ACCOUNT_ID")
+    CHATWOOT_INBOX_ID: str = Field("1", env="CHATWOOT_INBOX_ID") # New: Needed for creating conversations
+    CHATWOOT_ENABLED: bool = Field(False, env="CHATWOOT_ENABLED")
 
     model_config = SettingsConfigDict(
         env_file=".env",

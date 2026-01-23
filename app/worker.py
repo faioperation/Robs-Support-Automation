@@ -15,6 +15,8 @@ from app.services.ticket_processor import TicketProcessor
 from app.services.chatwoot_action_service import ChatwootActionService
 from app.services.refund_execution_service import RefundExecutionService
 from app.services.decision_router import DecisionRouter
+from app.services.chatwoot_storage import ChatwootStorage
+from app.services.chatwoot_bootstrap_service import ChatwootBootstrapService
 from app.core.events import ins_queue
 
 async def main():
@@ -51,6 +53,10 @@ async def main():
     chatwoot_service = ChatwootActionService(chatwoot_client=cw_client)
     refund_service = RefundExecutionService(clickbank_client=cb_client)
     decision_router = DecisionRouter()
+    
+    # 5.1 Chatwoot Foundation (Phase 2A)
+    cw_storage = ChatwootStorage()
+    cw_bootstrap = ChatwootBootstrapService(chatwoot_client=cw_client, storage=cw_storage)
 
     # 6. Main Loop
     while True:
@@ -89,7 +95,40 @@ async def main():
                 routed_decision = decision_router.route(ins_output)
                 logger.success(f"Final Routed Decision for {receipt_id}: {routed_decision['router_decision']}")
 
-                # 6.4 Guarded Refund Execution (Step 3B Integration)
+                # 6.4 Chatwoot Foundation (Phase 2A & 2B Integration)
+                if settings.CHATWOOT_ENABLED:
+                    logger.info(f"Chatwoot enabled. Linking INS event {receipt_id}...")
+                    conv_id = await cw_bootstrap.bootstrap_conversation(
+                        receipt_id=receipt_id,
+                        payload=ins_event.get("raw_payload", {})
+                    )
+                    if conv_id:
+                        # 6.4.1 Phase 2A: Internal audit note (Private)
+                        audit_note = (
+                            f"🔔 [INS EVENT] {ins_event.get('event_type')}\n"
+                            f"Receipt: {receipt_id}\n"
+                            f"Router Decision: {routed_decision['router_decision']}\n"
+                            f"Timestamp: {routed_decision['timestamp']}"
+                        )
+                        await cw_client.add_internal_note(str(conv_id), audit_note)
+                        logger.success(f"Posted internal audit note to Chatwoot conversation {conv_id}")
+
+                        # 6.4.2 Phase 2B: Controlled Public AI Reply
+                        reply_result = await chatwoot_service.send_public_reply_if_safe(
+                            processor_output=ins_output,
+                            router_decision=routed_decision["router_decision"],
+                            conversation_id=conv_id
+                        )
+
+                        # 6.4.3 Phase 2C: Human Handoff & Trust UX
+                        await chatwoot_service.post_trust_ux_notes(
+                            processor_output=ins_output,
+                            router_decision=routed_decision["router_decision"],
+                            conversation_id=conv_id,
+                            public_reply_sent=(reply_result["status"] == "SUCCESS")
+                        )
+
+                # 6.5 Guarded Refund Execution (Step 3B Integration)
                 # Execute refund only if router suggests QUEUE_REFUND
                 execution_result = await refund_service.execute_refund_if_allowed(
                     processor_output=ins_output,
